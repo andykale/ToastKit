@@ -1,160 +1,152 @@
 # ToastKit
 
-![Swift](https://img.shields.io/badge/Swift-5.7-orange)
-![iOS](https://img.shields.io/badge/iOS-14%2B-blue)
+![iOS](https://img.shields.io/badge/iOS-17%2B-blue)
+![Swift](https://img.shields.io/badge/Swift-6-orange)
 ![SPM](https://img.shields.io/badge/SPM-Compatible-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgray)
 
-A lightweight SwiftUI toast notification system with configurable types, animations, and optional haptics. Easily show unobtrusive alerts like success, error, or info messages.
+Small, friendly toasts for SwiftUI that always show **above everything**: sheets,
+full-screen covers, popovers and alerts included.
 
-## ✨ Features
-- Clean, customizable toast overlay
-- Four toast types: success, warning, error, info
-- Built-in support for haptic feedback
-- Smooth transition animations
-- Easy integration with `.environmentObject`
+- An icon, a short message, an optional action button (like **Undo**) and a close button
+- A spinner for work in progress that turns into the result in place
+- Swipe down to close; 44 pt touch targets
+- VoiceOver: toasts are announced and stay up until closed, so their buttons can be reached
+- One toast at a time, each with its own timer (an old timer never hides a newer toast)
+- Each window scene gets its own toasts (iPad multi-window, iPhone Duo)
+- Optional haptics
+- No dependencies, Swift 6 strict concurrency, iOS 17+
 
-![toastkitlogo](https://github.com/user-attachments/assets/d84385fc-3717-44af-9a56-eff502463fd0)
+## Why a separate window?
 
-## 📦 Installation
+A toast drawn as an `.overlay` or in a `ZStack` lives inside your view hierarchy. Sheets,
+covers, popovers and alerts are presented by UIKit *above* that whole hierarchy, so they
+cover it, whatever its `zIndex`. ToastKit draws toasts in their own see-through `UIWindow`
+at a level above alerts, attached to your window scene. Only the toast itself takes
+touches; everywhere else, touches fall through to your app. It never becomes the key
+window, so it doesn't take the keyboard, and it leaves the status bar and rotation to your
+app.
 
-### Swift Package Manager
-1. In Xcode, open your project.
-2. Go to `File > Add Packages...`
-3. Enter the URL to this repository:
-   ```
-   https://github.com/andykale/ToastKit.git
-   ```
-4. Choose the latest version and click **Add Package**.
+## Installation
 
----
+In Xcode: **File ▸ Add Package Dependencies…** and enter
+`https://github.com/andykale/ToastKit.git`.
 
-## 🚀 Usage
+## Usage
 
-### 1. Import ToastKit
-```swift
-import ToastKit
-```
-
-### 2. Add the ToastManager to your environment
-```swift
-@StateObject var toastManager = ToastManager()
-
-var body: some View {
-    ContentView()
-        .environmentObject(toastManager)
-}
-```
-
-### 3. Show a toast
-```swift
-toastManager.show("Saved successfully!", type: .success)
-```
-
-### 4. Add the overlay to your UI
-```swift
-ToastOverlay()
-```
-This can be placed globally in your `ZStack` or root view.
-
----
-
-## 💡 Toast Types
+### 1. Add a host once, at the root of each scene
 
 ```swift
-enum ToastType {
-    case success     // ✅ green
-    case warning     // ⚠️ orange
-    case error       // ❌ red
-    case info        // ℹ️ black
-}
-```
-
-All toasts use Apple SF Symbols and automatically apply a light haptic.
-
----
-
-## 🛠 Customization
-- Change colors or icons in `ToastType.swift`
-- Modify transitions or timing in `ToastOverlay.swift`
-
----
-
-## ℹ️ Advanced Usage (ViewModel integration)
-If you're calling `toastManager.show(...)` from a view model or external object:
-
-- Inject your `ToastManager` into the view model via its initializer:
-
-```swift
-let toastManager = ToastManager()
-let viewModel = YourViewModelName(toastManager: toastManager)
-```
-
-- Ensure your view includes `.environmentObject(toastManager)` for `ToastOverlay` to respond.
-
-- ToastManager already uses `withAnimation` internally, so transitions will work correctly. If manually assigning `message`, wrap it in:
-
-```swift
-withAnimation {
-    toastManager.message = "Something happened"
-}
-```
-
----
-
-## 🎥 Demo Preview
-
-Here's a quick example to see ToastKit in action:
-
-```swift
-struct ToastDemoView: View {
-    @StateObject var toastManager = ToastManager()
-
-    var body: some View {
-        ZStack {
-            VStack(spacing: 20) {
-                Button("Show Success") {
-                    toastManager.show("Upload complete!", type: .success)
-                }
-                Button("Show Warning") {
-                    toastManager.show("Low battery warning!", type: .warning)
-                }
-                Button("Show Error") {
-                    toastManager.show("Failed to save data.", type: .error)
-                }
-                Button("Show Info") {
-                    toastManager.show("You're viewing a demo.", type: .info)
-                }
-            }
+@main
+struct MyApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .toastHost()
         }
-        .environmentObject(toastManager)
-        .overlay(ToastOverlay())
     }
 }
 ```
 
-This view allows you to test all toast styles interactively.
+The toast window doesn't see `.tint` set inside your app. It uses your asset catalog's
+AccentColor, or pass one: `.toastHost(tint: .purple)`.
 
-### 📲 Try the Demo App
-A fully working iOS demo project is included in the `ToastKitDemo/` folder. Open `ToastKitDemo.xcodeproj` and run on simulator or device.
+### 2a. Show toasts from anywhere
 
----
+`toastHost()` puts a `ToastCenter` in the environment, and it reaches sheets too.
 
-## 📱 Platform Support
-- ✅ iOS 14+
-- ❌ Not designed for macOS or watchOS yet
+```swift
+struct ContentView: View {
+    @Environment(ToastCenter.self) private var toasts
 
----
+    var body: some View {
+        Button("Save") {
+            toasts.show(.success("Saved to Photos"))
+        }
+    }
+}
+```
 
-## 📄 License
-MIT License — free to use, modify, and distribute.
+Ready-made kinds: `.success`, `.warning`, `.error`, `.info` (each with its own icon, and
+for the first three a haptic), and `.progress`. Or build a `Toast` yourself:
 
----
+```swift
+toasts.show(Toast(
+    icon: .symbol("trash"),
+    message: "Deleted page \(number)",
+    action: .undo { restorePage() },
+    duration: .seconds(5)
+))
+```
 
-## 🙌 Contribute
-Feel free to open a PR to improve visuals, add styling, or extend support!
+Work in progress, then the result, in the same toast (matching `id`s update it in place):
 
----
+```swift
+toasts.show(.progress("Making your video…", id: "export"))
+// later
+toasts.show(Toast(id: "export", icon: .success, message: "Saved to Photos", feedback: .success))
+```
 
-## 🔗 Related
-Check out [AnimatedVisibility](https://github.com/andykale/animated-visibility-swiftui) for clean SwiftUI transition helpers.
+`toasts.dismiss()` or `toasts.dismiss(id:)` hide it in code.
+
+### 2b. Or drive a toast from your own state
+
+```swift
+@State private var deletedPage: Int?
+
+var body: some View {
+    PageList(onDelete: { deletedPage = $0 })
+        .toast(deletedPage.map { page in
+            Toast(
+                id: page,
+                icon: .symbol("trash"),
+                message: "Deleted page \(page)",
+                action: .undo { restore(page) },
+                onDismiss: { deletedPage = nil }
+            )
+        })
+}
+```
+
+A new `id` shows a new toast; `nil` dismisses it.
+
+### From a model object
+
+Make the center yourself and hand it to both:
+
+```swift
+@State private var toasts = ToastCenter()
+
+ContentView(model: Model(toasts: toasts))
+    .toastHost(toasts)
+```
+
+Use one center per scene: a center passed to two scenes shows its toast in both.
+
+### Behaviour
+
+- `duration: nil` keeps a toast up until it's closed or replaced. With VoiceOver on, every
+  toast stays up until closed.
+- `canClose: false` hides the close button and swipe (for work in progress).
+- A new toast replaces the current one. `onDismiss` runs once, however it went away.
+
+## Migrating from ToastKit 1
+
+| ToastKit 1 | ToastKit 2 |
+|---|---|
+| `@StateObject var toastManager = ToastManager()` + `.environmentObject(toastManager)` + `ToastOverlay()` | `.toastHost()` on the root view |
+| `@EnvironmentObject var toastManager: ToastManager` | `@Environment(ToastCenter.self) private var toasts` |
+| `toastManager.show("Done", type: .success)` | `toasts.show(.success("Done"))` |
+| `toastManager.show("Hi", type: .info, duration: 5)` | `toasts.show(.info("Hi", duration: .seconds(5)))` |
+| `toastManager.showPersistent("Working…")` | `toasts.show(.progress("Working…", id: "work"))`, or any toast with `duration: nil` |
+| `haptic: false` | Haptics come from `feedback:`; `.info` and plain toasts have none |
+| `theme: .solidBG` | One style |
+
+## Demo
+
+`Demo/ToastKitDemo` shows every kind, Undo, progress, and toasts over a sheet, a
+full-screen cover and an alert.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

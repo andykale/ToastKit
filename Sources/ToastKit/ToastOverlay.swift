@@ -1,66 +1,64 @@
-//
-//  ToastOverlay.swift
-//  ToastKit
-//
-//  Created by Andy Kale on 2025-05-10.
-//
-
-#if canImport(UIKit)
 import SwiftUI
 
-public struct ToastOverlay: View {
-    @EnvironmentObject public var toastManager: ToastManager
+/// The SwiftUI content of a `ToastWindow`: the current toast along the bottom, or nothing.
+struct ToastOverlay: View {
+    let center: ToastCenter
+    /// Values from the app's own view hierarchy, which doesn't reach this window by itself.
+    let environment: ToastEnvironment
+    /// The toast's frame in window coordinates, so only it takes touches.
+    let onToastFrameChange: (CGRect?) -> Void
 
-    public init() {}
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.clear
 
-    public var body: some View {
-        Group {
-            switch toastManager.theme {
-            case .standard:
-                if let message = toastManager.message {
-                    HStack(spacing: 10) {
-                        Image(systemName: toastManager.type.iconName)
-                            .foregroundColor(toastManager.type.backgroundColor)
-        
-                        Text(message)
-                            .font(.callout)
-                            .foregroundColor(.primary)
-                            .bold()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color(UIColor.systemBackground))
-                    .cornerRadius(14)
-                    .shadow(radius: 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.top, 60)
-                    .zIndex(1)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .animation(.easeInOut(duration: 0.3), value: toastManager.message)
-                }
-            case .solidBG:
-                if let message = toastManager.message {
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 12) {
-                            Image(systemName: toastManager.type.iconName)
-                                .foregroundColor(.white)
-                            Text(message)
-                                .foregroundColor(.white)
-                                .multilineTextAlignment(.leading)
+            if let toast = center.current {
+                ToastView(
+                    icon: toast.icon,
+                    message: Text(toast.message),
+                    action: toast.action.map { action in
+                        ToastAction(action.title, systemImage: action.systemImage) {
+                            action.perform()
+                            center.dismiss(id: toast.id)
                         }
-                        .padding()
-                        .background(toastManager.type.backgroundColor)
-                        .cornerRadius(12)
-                        .padding(.bottom, 40)
-                        .shadow(radius: 5)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .animation(.easeInOut(duration: 0.3), value: toastManager.message)
-                    }
-                    .padding(.horizontal)
+                    },
+                    onClose: toast.canClose ? { center.dismiss(id: toast.id) } : nil
+                )
+                .id(toast.id)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    onToastFrameChange(frame)
                 }
+                .padding()
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.snappy, value: center.current?.id)
+        .sensoryFeedback(trigger: center.presentation) { _, _ in
+            center.current?.feedback
+        }
+        .onChange(of: center.current == nil) { _, isEmpty in
+            if isEmpty { onToastFrameChange(nil) }
+        }
+        .carryingEnvironment(environment)
     }
 }
-#endif
+
+/// The parts of the app's environment that should carry over into the toast window.
+struct ToastEnvironment: Equatable {
+    var colorScheme: ColorScheme
+    var locale: Locale
+    var layoutDirection: LayoutDirection
+    var dynamicTypeSize: DynamicTypeSize
+    var tint: Color?
+}
+
+private extension View {
+    func carryingEnvironment(_ values: ToastEnvironment) -> some View {
+        self
+            .environment(\.colorScheme, values.colorScheme)
+            .environment(\.locale, values.locale)
+            .environment(\.layoutDirection, values.layoutDirection)
+            .dynamicTypeSize(values.dynamicTypeSize)
+            .tint(values.tint)
+    }
+}

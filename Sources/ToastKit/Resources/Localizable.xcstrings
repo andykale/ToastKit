@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Close" : {
+      "comment" : "Accessibility label for the button that closes a toast."
+    },
+    "Undo" : {
+      "comment" : "Title of the toast button that undoes what just happened."
+    }
+  },
+  "version" : "1.0"
+}
